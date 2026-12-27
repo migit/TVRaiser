@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TVRaiser v2 — Live Dashboard</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span> TVRaiser v2</div>
+    <div>
+      <span id="connStatus" class="status-pill">CONNECTING...</span>
+      <a class="admin-link" href="/admin">[ADMIN]</a>
+    </div>
+  </header>
+
+  <main id="grid" class="grid"></main>
+
+  <script>
+    const grid = document.getElementById("grid");
+    const statusEl = document.getElementById("connStatus");
+    let state = { cards: [], latest: {}, history: [] };
+
+    function esc(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderCard(card) {
+      const reading = state.latest[card.device_id];
+      const cls = card.size === "wide" ? "card wide" : "card";
+      let body = "";
+
+      if (card.function_name === "TimeStatus") {
+        const now = new Date();
+        body = `
+          <div class="metric" data-clock>${now.toLocaleTimeString([], { hour12: false })}</div>
+          <div class="sub">${esc(now.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' }))}</div>
+        `;
+      } else if (card.function_name === "CoffeeStatus") {
+        if (reading) {
+          body = `
+            <div class="metric">${esc(reading.temp_c)}°C</div>
+            <div class="sub">LEVEL: ${esc(reading.level_pct)}% · DEVICE: ${esc(card.device_id)}</div>
+            <div class="bar-wrap"><div class="bar-fill" style="width:${Math.max(0, Math.min(100, reading.level_pct))}%"></div></div>
+          `;
+        } else {
+          body = `<div class="metric">--°C</div><div class="sub">Waiting for ${esc(card.device_id)}...</div>`;
+        }
+      } else if (card.function_name === "CreateChart") {
+        const points = state.history.filter(h => h.device_id === card.device_id).slice(-20);
+        if (points.length === 0) {
+          body = `<div class="sub">No readings yet for chart.</div>`;
+        } else {
+          const maxT = Math.max(...points.map(p => p.temp_c), 1);
+          const bars = points.map(p => {
+            const pct = Math.max(8, Math.round((p.temp_c / maxT) * 100));
+            return `<div class="chart-bar" style="height:${pct}%" title="${esc(p.temp_c)}°C @ ${esc(p.recorded_at)}"></div>`;
+          }).join("");
+          body = `<div class="chart-bars">${bars}</div><div class="sub">${points.length} recent readings · Max ${esc(maxT)}°C</div>`;
+        }
+      } else if (card.function_name === "UpdateNotifications") {
+        if (reading) {
+          body = `<div class="sub">Last update: ${esc(reading.recorded_at)}</div><div class="sub">${esc(card.device_id)} reported ${esc(reading.temp_c)}°C (${esc(reading.level_pct)}%)</div>`;
+        } else {
+          body = `<div class="sub">${esc(card.content || "No alerts yet.")}</div>`;
+        }
+      } else {
+        body = `<div class="sub">${esc(card.content || "Ready")}</div>`;
+      }
+
+      return `
+        <section class="${cls}" style="--card-accent:${esc(card.accent_color)}">
+          <div class="card-head">
+            <span class="card-title">${esc(card.icon)} ${esc(card.header)}</span>
+            <span class="sub">${esc(card.function_name)}</span>
+          </div>
+          <div>${body}</div>
+        </section>
+      `;
+    }
+
+    function render() {
+      grid.innerHTML = state.cards.map(renderCard).join("");
+    }
+
+    async function loadState() {
+      const res = await fetch("/api/dashboard-state");
+      state = await res.json();
+      render();
+    }
+
+    function connectSSE() {
+      const es = new EventSource("/api/events");
+      es.onopen = () => {
+        statusEl.textContent = "LIVE · SSE";
+        statusEl.classList.add("live");
+      };
+      es.addEventListener("sensor", (e) => {
+        const rec = JSON.parse(e.data);
+        state.latest[rec.device_id] = rec;
+        state.history.push(rec);
+        if (state.history.length > 20) state.history.shift();
+        render();
+      });
+      es.addEventListener("cards", () => loadState());
+      es.onerror = () => {
+        statusEl.textContent = "RECONNECTING...";
+        statusEl.classList.remove("live");
+      };
+    }
+
+    setInterval(() => {
+      document.querySelectorAll("[data-clock]").forEach(el => {
+        el.textContent = new Date().toLocaleTimeString([], { hour12: false });
+      });
+    }, 1000);
+
+    loadState().then(connectSSE);
+  </script>
+</body>
+</html>

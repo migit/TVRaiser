@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TVRaiser v2 — Admin</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span> TVRaiser v2 Admin</div>
+    <a class="admin-link" href="/">[← BACK TO TV]</a>
+  </header>
+
+  <section class="panel">
+    <h2>Create Card</h2>
+    <form id="cardForm" class="form-grid">
+      <div><label>Header</label><input name="header" required placeholder="Espresso Boiler" /></div>
+      <div>
+        <label>Function</label>
+        <select name="function_name">
+          <option value="CoffeeStatus">CoffeeStatus</option>
+          <option value="CreateChart">CreateChart</option>
+          <option value="TimeStatus">TimeStatus</option>
+          <option value="UpdateNotifications">UpdateNotifications</option>
+          <option value="WeatherStatus">WeatherStatus</option>
+        </select>
+      </div>
+      <div><label>Device ID</label><input name="device_id" value="coffee-esp32-1" required /></div>
+      <div>
+        <label>Size</label>
+        <select name="size">
+          <option value="medium">medium</option>
+          <option value="large">large</option>
+          <option value="wide">wide</option>
+        </select>
+      </div>
+      <div><label>Icon</label><input name="icon" value="☕" /></div>
+      <div><label>Accent Color</label><input name="accent_color" value="#ff6b2b" /></div>
+      <div style="grid-column: 1 / -1;"><label>Content</label><input name="content" placeholder="Optional description" /></div>
+      <div style="grid-column: 1 / -1;"><button type="submit">Add Card to TV</button></div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Active Cards</h2>
+    <table>
+      <thead><tr><th>ID</th><th>Header</th><th>Function</th><th>Device</th><th>Action</th></tr></thead>
+      <tbody id="cardsBody"></tbody>
+    </table>
+  </section>
+
+  <script>
+    const bodyEl = document.getElementById("cardsBody");
+
+    async function loadCards() {
+      const res = await fetch("/api/dashboard-state");
+      const data = await res.json();
+      bodyEl.innerHTML = data.cards.map(c => `
+        <tr>
+          <td>${c.id}</td>
+          <td>${c.icon} ${c.header}</td>
+          <td>${c.function_name}</td>
+          <td>${c.device_id}</td>
+          <td><button class="danger" onclick="delCard(${c.id})">Delete</button></td>
+        </tr>
+      `).join("");
+    }
+
+    async function delCard(id) {
+      await fetch(`/api/cards/${id}`, { method: "DELETE" });
+      loadCards();
+    }
+
+    document.getElementById("cardForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = Object.fromEntries(fd.entries());
+      const res = await fetch("/api/cards", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        e.target.reset();
+        loadCards();
+      } else {
+        alert("Failed: " + res.status);
+      }
+    });
+
+    loadCards();
+  </script>
+</body>
+</html>
