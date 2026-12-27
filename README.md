@@ -20,7 +20,7 @@ An ESP32 (or any device that can send an HTTP request) posts sensor data to a PH
 
 **Repurpose idle or retired TVs into real-time ambient smart-home and office dashboards.**
 
-TVRaiser v2 is a ground-up modernization of the original TVRaiser project. It replaces legacy PHP, CodeIgniter, MySQL, and heavy Node.js setups with a single, lightweight **FastAPI + SQLite (WAL) + Server-Sent Events (SSE)** service. New ESP32 sensor readings and dashboard card updates push directly to every open TV browser in real time—with zero polling and zero page reloads.
+TVRaiser v2 is a ground-up modernization of the original TVRaiser project. It replaces legacy PHP, CodeIgniter, MySQL, and heavy Node.js setups with a single, lightweight **FastAPI + SQLite (WAL) + Server-Sent Events (SSE)** service. New ESP32 sensor readings and dashboard card updates push directly to every open TV browser in real time with zero polling and zero page reloads.
 
 ---
 
